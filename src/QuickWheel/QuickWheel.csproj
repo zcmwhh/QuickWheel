@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>QuickWheel</RootNamespace>
+    <AssemblyName>QuickWheel</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\QuickWheel.ico</ApplicationIcon>
+    <Version>1.6.0</Version>
+    <FileVersion>1.6.0.0</FileVersion>
+    <Product>快捷轮盘</Product>
+    <AssemblyTitle>快捷轮盘</AssemblyTitle>
+    <Description>按住快捷键呼出 iOS 风格白色毛玻璃轮盘并用限幅虚拟摇杆选向，松开即启动；左键循环切换任务栏应用与可自定义的系统快捷方式圆盘。</Description>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\QuickWheel.Core\QuickWheel.Core.csproj" />
+    <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\QuickWheel.ico" />
+  </ItemGroup>
+</Project>

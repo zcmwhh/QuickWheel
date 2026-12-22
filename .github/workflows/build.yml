@@ -1,0 +1,82 @@
+name: Build and release QuickWheel
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install Inno Setup 6.7.4
+        shell: powershell
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          & curl.exe -L --fail --silent --show-error -o $setup 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup download failed' }
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/CURRENTUSER' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Inno Setup install failed: $($p.ExitCode)" }
+          $iscc = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $iscc)) { throw "ISCC.exe not found: $iscc" }
+          Write-Host "ISCC: $iscc"
+
+      - name: Build, unit tests, portable zip, installer, checksums
+        shell: powershell
+        run: |
+          $dotnet = (Get-Command dotnet).Source
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -DotnetPath $dotnet
+          if ($LASTEXITCODE -ne 0) { throw 'publish.ps1 failed' }
+
+      - name: Show release assets
+        shell: powershell
+        run: |
+          Get-ChildItem dist -File | Format-Table Name,Length -AutoSize
+          Get-Content dist\SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickWheel-windows-x64-${{ github.run_number }}
+          path: |
+            dist/QuickWheel-Setup-*.exe
+            dist/QuickWheel-*-win-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Publish GitHub Release for v* tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $files = @(Get-ChildItem dist -File | Where-Object {
+            $_.Name -eq 'SHA256SUMS.txt' -or
+            $_.Name -like 'QuickWheel-Setup-*.exe' -or
+            $_.Name -like 'QuickWheel-*-win-x64.zip'
+          } | ForEach-Object { $_.FullName })
+          if ($files.Count -lt 3) { throw 'Expected setup exe, portable zip, and SHA256SUMS.txt' }
+          $notes = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          @(
+            "QuickWheel $tag",
+            "",
+            "**These release files are currently unsigned.** Windows SmartScreen may show an unknown-publisher warning. Verify downloads against ``SHA256SUMS.txt`` before running.",
+            "",
+            (Get-Content CHANGELOG.md -Raw -Encoding UTF8)
+          ) | Set-Content -LiteralPath $notes -Encoding UTF8
+          & gh release create $tag --title "QuickWheel $tag" --notes-file $notes @files
+          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }

@@ -1,0 +1,16 @@
+# Build outputs (never commit; releases are attached to GitHub Releases)
+**/bin/
+**/obj/
+/artifacts/
+/dist/
+
+# Local verification evidence / private development notes
+/docs/verification/
+/docs/internal/
+
+# User/build caches
+*.user
+*.suo
+*.tmp
+*.log
+.vs/

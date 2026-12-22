@@ -1,0 +1,451 @@
+<Window x:Class="QuickWheel.UI.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:QuickWheel.UI"
+        Title="快捷轮盘 · 设置"
+        Icon="/Assets/QuickWheel.ico"
+        Width="1000"
+        Height="900"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="False"
+        Background="#EEF5FD"
+        Foreground="#122033"
+        FontFamily="Microsoft YaHei UI, Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
+    <Window.Resources>
+        <SolidColorBrush x:Key="AccentBrush" Color="#0A84FF" />
+        <SolidColorBrush x:Key="AccentSoftBrush" Color="#0066CC" />
+        <SolidColorBrush x:Key="PrimaryTextBrush" Color="#122033" />
+        <SolidColorBrush x:Key="MutedTextBrush" Color="#52657A" />
+        <SolidColorBrush x:Key="HelperTextBrush" Color="#6B7C90" />
+
+        <Style x:Key="SubtitleText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+        </Style>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#14243A" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="HelperText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{StaticResource HelperTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="LineHeight" Value="18" />
+        </Style>
+
+        <Style x:Key="ValuePill" TargetType="Border">
+            <Setter Property="Background" Value="#EAF3FF" />
+            <Setter Property="BorderBrush" Value="#B9D6FA" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="10,3" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="ValuePillText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource AccentSoftBrush}" />
+            <Setter Property="MinWidth" Value="34" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="CardBorder" TargetType="Border">
+            <Setter Property="Background" Value="#E6FFFFFF" />
+            <Setter Property="BorderBrush" Value="#DCE8F4" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="22" />
+            <Setter Property="Padding" Value="20,18,20,16" />
+        </Style>
+
+        <Style x:Key="PrimaryButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Background" Value="#0A84FF" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="22,10" />
+            <Setter Property="MinHeight" Value="42" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="#0A84FF" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="14"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#0077ED" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#0062CC" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#122033" />
+            <Setter Property="Background" Value="#F7FFFFFF" />
+            <Setter Property="BorderBrush" Value="#C7D9ED" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Padding" Value="18,10" />
+            <Setter Property="MinHeight" Value="42" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="14"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#9FC3ED" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E8F1FC" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GhostButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#0A6FD8" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#DDEBFF" />
+                                <Setter Property="Foreground" Value="#005BB5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HotkeyChip" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#22364D" />
+            <Setter Property="Background" Value="#F7FFFFFF" />
+            <Setter Property="BorderBrush" Value="#CDDDEB" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="13,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="14"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#9FC4EC" />
+                                <Setter TargetName="Bd" Property="Background" Value="#FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E4F1FF" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#0A84FF" />
+                                <Setter TargetName="Bd" Property="BorderThickness" Value="1.2" />
+                                <Setter Property="Foreground" Value="#005DB8" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DarkSlider" TargetType="Slider">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="IsMoveToPointEnabled" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid Background="Transparent" Height="28" VerticalAlignment="Center">
+                            <Border Height="6" CornerRadius="3" Background="#D7E4F3" VerticalAlignment="Center" />
+                            <Track x:Name="PART_Track" VerticalAlignment="Center">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Focusable="False" Command="{x:Static Slider.DecreaseLarge}">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="6" CornerRadius="3" Background="#0A84FF" VerticalAlignment="Center" />
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Focusable="False" Command="{x:Static Slider.IncreaseLarge}">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="6" Background="Transparent" VerticalAlignment="Center" />
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="20" Height="20" Focusable="False">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Grid>
+                                                    <Ellipse Fill="#0A84FF" Margin="0" />
+                                                    <Ellipse Fill="#FFFFFF" Margin="5" />
+                                                </Grid>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#0A6FD8" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="26,22,26,20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="24" />
+            <ColumnDefinition Width="404" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Width="54" Height="54" CornerRadius="18" Background="#FFFFFF" BorderBrush="#D9E9FA" BorderThickness="1">
+                    <Image Source="/Assets/QuickWheel.ico" Width="44" Height="44" RenderOptions.BitmapScalingMode="HighQuality" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="14,2,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="快捷轮盘" FontSize="27" FontWeight="Bold" Foreground="#122033" />
+                    <TextBlock Text="按住触发键，滑动鼠标选向，松开即启动。" Style="{StaticResource SubtitleText}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Grid>
+
+            <Border Style="{StaticResource CardBorder}" Margin="0,18,0,0">
+                <StackPanel>
+                    <TextBlock Text="轮盘模式" Style="{StaticResource SectionTitle}" />
+                    <TextBlock Text="选择轮盘出现的位置，以及怎样读取鼠标选向。" Style="{StaticResource SubtitleText}" FontSize="12" Margin="0,4,0,9" />
+                    <WrapPanel Orientation="Horizontal">
+                        <RadioButton x:Name="ModeCenterRadio" Content="屏幕居中 · 隐藏光标（推荐）" GroupName="QuickWheelMode"
+                                     Style="{StaticResource HotkeyChip}" Margin="0,0,8,8" Checked="ModeChip_Checked"
+                                     ToolTip="圆盘固定在主屏幕正中间；隐藏光标并读取鼠标滑动矢量选向，结束后光标回到唤出前的位置。" />
+                        <RadioButton x:Name="ModeCursorRadio" Content="跟随鼠标" GroupName="QuickWheelMode"
+                                     Style="{StaticResource HotkeyChip}" Margin="0,0,8,8" Checked="ModeChip_Checked"
+                                     ToolTip="圆盘在触发时的鼠标位置弹出；光标保持可见，按相对圆心的方向与中心死区选向。" />
+                    </WrapPanel>
+                    <TextBlock x:Name="ModeHintText" Style="{StaticResource HelperText}" Margin="0,0,0,0" />
+
+                    <Border Height="1" Background="#DCE8F4" Margin="0,12,0,12" />
+
+                    <TextBlock Text="触发方式" Style="{StaticResource SectionTitle}" />
+                    <TextBlock Text="选择一种长按呼出方式；短按仍保留按键原本的功能。" Style="{StaticResource SubtitleText}" FontSize="12" Margin="0,4,0,9" />
+                    <WrapPanel x:Name="HotkeyPanel" Orientation="Horizontal" />
+                    <TextBlock x:Name="HotkeyHintText" Style="{StaticResource HelperText}" Margin="0,0,0,0" />
+
+                    <Border Height="1" Background="#DCE8F4" Margin="0,13,0,12" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="长按阈值" Style="{StaticResource FieldLabel}" />
+                        <Border Grid.Column="1" Style="{StaticResource ValuePill}">
+                            <TextBlock x:Name="HoldValueText" Text="280 ms" Style="{StaticResource ValuePillText}" />
+                        </Border>
+                    </Grid>
+                    <Slider x:Name="HoldSlider" Style="{StaticResource DarkSlider}" Minimum="80" Maximum="2000"
+                            TickFrequency="10" SmallChange="10" LargeChange="50" IsSnapToTickEnabled="True" Margin="0,4,0,0"
+                            ValueChanged="SettingSlider_ValueChanged" />
+                    <TextBlock Text="按住超过这个时间才会弹出轮盘；越短越灵敏，越长越不易误触。" Style="{StaticResource HelperText}" Margin="0,0,0,10" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="中心死区" Style="{StaticResource FieldLabel}" />
+                        <Border Grid.Column="1" Style="{StaticResource ValuePill}">
+                            <TextBlock x:Name="DeadZoneValueText" Text="64" Style="{StaticResource ValuePillText}" />
+                        </Border>
+                    </Grid>
+                    <Slider x:Name="DeadZoneSlider" Style="{StaticResource DarkSlider}" Minimum="40" Maximum="120"
+                            TickFrequency="1" SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" Margin="0,4,0,0"
+                            ValueChanged="SettingSlider_ValueChanged" />
+                    <TextBlock Text="鼠标滑动矢量长度（跟随模式下为光标离圆心的距离）需超过这个值才选中；越大越不易误触。" Style="{StaticResource HelperText}" Margin="0,0,0,10" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="轮盘大小" Style="{StaticResource FieldLabel}" />
+                        <Border Grid.Column="1" Style="{StaticResource ValuePill}">
+                            <TextBlock x:Name="RadiusValueText" Text="252" Style="{StaticResource ValuePillText}" />
+                        </Border>
+                    </Grid>
+                    <Slider x:Name="RadiusSlider" Style="{StaticResource DarkSlider}" Minimum="210" Maximum="320"
+                            TickFrequency="1" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" Margin="0,4,0,0"
+                            ValueChanged="SettingSlider_ValueChanged" />
+                    <TextBlock Text="轮盘半径；应用数量变化时会自动等分圆环。居中模式下圆盘固定在主屏幕正中间。" Style="{StaticResource HelperText}" />
+
+                    <Border Height="1" Background="#DCE8F4" Margin="0,12,0,12" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="开机自启动" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+                        <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left" Margin="12,0,0,0">
+                            <RadioButton x:Name="StartupNoneRadio" Content="关闭" GroupName="QuickWheelStartup"
+                                         Style="{StaticResource HotkeyChip}" Margin="0,0,8,0"
+                                         Checked="StartupMode_Changed"
+                                         ToolTip="不随 Windows 登录自动启动。" />
+                            <RadioButton x:Name="StartupNormalRadio" Content="普通权限（推荐）" GroupName="QuickWheelStartup"
+                                         Style="{StaticResource HotkeyChip}" Margin="0,0,8,0"
+                                         Checked="StartupMode_Changed"
+                                         ToolTip="登录 Windows 后以普通权限启动 QuickWheel；无需管理员权限，日常选向即可使用。" />
+                            <RadioButton x:Name="StartupAdminRadio" Content="管理员权限" GroupName="QuickWheelStartup"
+                                         Style="{StaticResource HotkeyChip}" Margin="0"
+                                         Checked="StartupMode_Changed"
+                                         ToolTip="登录 Windows 后以最高权限启动 QuickWheel（当前用户任务计划）；适合需要在任务管理器等管理员窗口前台呼出轮盘时使用，设置时可能请求管理员授权。" />
+                        </WrapPanel>
+                    </Grid>
+                    <TextBlock x:Name="AutoStartHintText" Style="{StaticResource HelperText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="普通权限即可日常使用；管理员权限仅用于管理员窗口前台，切换时可能请求 UAC。" />
+                </StackPanel>
+            </Border>
+
+            <Grid Margin="0,15,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="SaveButton" Content="保存设置" Style="{StaticResource PrimaryButton}" Click="SaveButton_Click" />
+                <Button Grid.Column="1" x:Name="ResetButton" Content="恢复默认" Style="{StaticResource SecondaryButton}" Click="ResetButton_Click" Margin="10,0,0,0" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock x:Name="StatusText" Text="设置保存在本机，不会上传任何数据。" Foreground="#6B7C90" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock Text="关闭窗口后仍常驻托盘。" Foreground="#7B8CA0" FontSize="11" Margin="0,3,0,0" />
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <Border Grid.Column="2" CornerRadius="24" BorderBrush="#FFFFFF" BorderThickness="1" Padding="15,16,15,14">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#DDEBFF" Offset="0" />
+                    <GradientStop Color="#FFE9F4" Offset="1" />
+                </LinearGradientBrush>
+            </Border.Background>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="轮盘预览" FontSize="17" FontWeight="SemiBold" Foreground="#122033" />
+                        <TextBlock x:Name="PreviewCountText" Text="正在读取任务栏…" FontSize="11.5" Foreground="#0066CC" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="刷新预览" Style="{StaticResource GhostButton}" Click="RefreshPreview_Click" VerticalAlignment="Top" />
+                </Grid>
+                <local:WheelControl Grid.Row="1" x:Name="PreviewWheel" Width="372" Height="372"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" IsPreview="True" />
+                <Border Grid.Row="2" Background="#F2FFFFFF" BorderBrush="#E0ECFA" BorderThickness="1" CornerRadius="16" Padding="12,10">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="8" Height="8" Fill="#0A84FF" VerticalAlignment="Center" />
+                            <TextBlock Text="所选应用以蓝色高亮" FontSize="12" Foreground="#22364D" Margin="7,0,0,0" />
+                            <Ellipse Width="8" Height="8" Fill="#A4B5C9" VerticalAlignment="Center" Margin="16,0,0,0" />
+                            <TextBlock Text="未选中项目" FontSize="12" Foreground="#536B85" Margin="7,0,0,0" />
+                        </StackPanel>
+                        <TextBlock Text="预览随左侧参数变化。实际使用时，按住触发键并滑动鼠标选向；中间的鼠标图标表示左键切换圆盘、右键关闭。结束后光标回到唤出前位置。" Style="{StaticResource HelperText}" Margin="0,7,0,0" />
+                        <Border Height="1" Background="#DCE8F4" Margin="0,10,0,9" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="第二个圆盘 · 系统快捷方式" FontSize="13" FontWeight="SemiBold" Foreground="#14243A" />
+                                <TextBlock x:Name="ShortcutSummaryText" Text="8 个快捷方式 · 可自定义" Style="{StaticResource HelperText}" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <Button Grid.Column="1" x:Name="EditShortcutsButton" Content="编辑…" Style="{StaticResource GhostButton}" Click="EditShortcuts_Click" VerticalAlignment="Center" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
