@@ -7,6 +7,7 @@ Windows 10/11 x64 的托盘快捷启动轮盘：**按住触发键 → 轮盘出�
 - 按住触发键时按左键循环圆盘，按右键或 Esc 取消；显示期间隐藏光标、输入不传给桌面。
 - v1.5.0 起是白色通透 iOS 毛玻璃界面：显示前抓取轮盘背后的桌面并做模糊（抓取图只在内存里，隐藏即丢弃），周围只显示图标；中心用鼠标图标提示“切换 / 关闭”；选中图标有约 0.34 秒的弹簧放大、轻微上浮、蓝色光晕和一次性波纹。
 - v1.6.0 新增当前用户安装器、干净卸载、旧迁移副本自动清理、日志轮转，以及“关闭 / 普通权限 / 管理员权限”三种开机自启动模式。
+- v1.6.1 修复“已运行的应用又被启动一份”：两个圆盘选中目标时，会先查找该应用已有的顶层窗口（包括最小化到任务栏的微信），恢复并置于前台；只有找不到窗口时才启动。即使存在窗口但置前失败，也只报告错误，不再启动第二份。
 
 ![QuickWheel 毛玻璃轮盘](docs/images/wheel-preview.png)
 
@@ -16,12 +17,12 @@ Windows 10/11 x64 的托盘快捷启动轮盘：**按住触发键 → 轮盘出�
 
 ## 下载与安装
 
-从本仓库的 **Releases** 下载当前版本 v1.6.0：
+从本仓库的 **Releases** 下载当前版本 v1.6.1：
 
 | 文件 | 用途 |
 |---|---|
-| `QuickWheel-Setup-v1.6.0.exe` | 当前用户安装器（推荐） |
-| `QuickWheel-v1.6.0-win-x64.zip` | 免安装便携版 |
+| `QuickWheel-Setup-v1.6.1.exe` | 当前用户安装器（推荐） |
+| `QuickWheel-v1.6.1-win-x64.zip` | 免安装便携版 |
 | `SHA256SUMS.txt` | 上述文件的 SHA-256 校验值 |
 
 > **当前发布包没有数字签名。** 从网络下载后，Windows SmartScreen 或 UAC 可能提示“未知发布者”。请先用 `SHA256SUMS.txt` 核对文件，确认来自本仓库 Releases 后再运行；SmartScreen 提示中可点“更多信息 → 仍要运行”。项目不提供自签名证书，也不建议关闭系统安全防护。
@@ -35,13 +36,13 @@ Windows 10/11 x64 的托盘快捷启动轮盘：**按住触发键 → 轮盘出�
 
 ### 便携版
 
-解压 `QuickWheel-v1.6.0-win-x64.zip` 到纯英文路径（例如 `C:\Tools\QuickWheel`），保持文件夹完整并双击 `QuickWheel.exe`。完整路径包含中文时，程序会把运行文件复制到 `%LOCALAPPDATA%\Programs\QuickWheel\app\` 的 ASCII 副本并自动清理过旧的副本。
+解压 `QuickWheel-v1.6.1-win-x64.zip` 到纯英文路径（例如 `C:\Tools\QuickWheel`），保持文件夹完整并双击 `QuickWheel.exe`。完整路径包含中文时，程序会把运行文件复制到 `%LOCALAPPDATA%\Programs\QuickWheel\app\` 的 ASCII 副本并自动清理过旧的副本。
 
 ## 使用
 
 1. 按住 **CapsLock** 约 0.28 秒（默认值）；短按仍是普通大小写切换。
 2. 滑动鼠标选择方向：光标隐藏，移动量累计为虚拟摇杆，推到轮盘边缘即停止累计，停住保持当前高亮。
-3. 松开触发键，启动/切换到选中项；已在运行的应用会优先切到已有窗口。
+3. 松开触发键，启动/切换到选中项；**两个圆盘都会先查找已有窗口**，恢复并切到前台（包括最小化到任务栏的微信等应用）；没有匹配窗口时才启动新实例。
 4. 轮盘显示期间按 **左键** 切换圆盘，按 **右键** 或 **Esc** 取消。确认、取消或异常退出后光标会恢复并回到出现前的位置。
 
 第一次启动默认开启**普通权限**开机自启动（当前用户 Run 启动项，不请求管理员）。可按需改为管理员权限或关闭，见下文。
@@ -94,6 +95,7 @@ Windows 10/11 x64 的托盘快捷启动轮盘：**按住触发键 → 轮盘出�
 - Windows 10 / 11 x64；目前只在 Windows 11 build 26200、2560×1440、125% 缩放下完整实测，Windows 10 未实测。
 - 多显示器 / 混合 DPI、UWP、Windows 10 的任务栏 UIA 结构未完整覆盖；屏幕居中模式固定在主显示器中心。
 - 圆盘应用仅显示图标，名称只在中心显示；过长名称会省略，相似图标可能不易区分。
+- 现有窗口匹配只枚举可见的顶层窗口（最小化到任务栏的窗口仍可见，会正常恢复）；完全隐藏到托盘且不可见的窗口不会参与匹配，这类程序仍按原逻辑启动，由程序自身的单实例机制决定是否恢复到前台。
 - 桌面背景是打开瞬间的模糊快照，不是实时视频。抓屏失败回退和关闭系统动画的实机效果未单独验证。
 - 普通权限无法接收发往管理员窗口的全局输入钩子；管理员模式或“以管理员身份重新启动…”用于该场景。以管理员运行时，从轮盘启动的程序可能继承管理员权限。
 - 本机 UAC 为管理员直接提权，未在标准 UAC 弹窗环境中实测取消授权；未真实重启 Windows 验证登录触发。
@@ -130,11 +132,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 `
 ```powershell
 .\dist\QuickWheel-win-x64\QuickWheel.exe --render-preview out\wheel.png --select 2 --size 840
 .\dist\QuickWheel-win-x64\QuickWheel.exe --render-preview out\motion.png --select 2 --motion 0.2 --size 840
+
+# 只测试“恢复并置前已有任务栏窗口”（不启动应用；退出码 0= switched, 2=app not found, 3=no window, 4=failed）
+.\dist\QuickWheel-win-x64\QuickWheel.exe --activate-existing "微信"
 ```
 
 ### GitHub Actions
 
-`.github/workflows/build.yml` 在 push / pull request / 手动触发时使用 `windows-latest` + .NET 8 + Inno Setup 构建并测试，上传安装器、便携 zip 和 `SHA256SUMS.txt` 作为工件；推送 `v*` 标签（例如 `v1.6.0`）时会把这些资产附到对应 GitHub Release。没有签名密钥时不尝试签名。
+`.github/workflows/build.yml` 在 push / pull request / 手动触发时使用 `windows-latest` + .NET 8 + Inno Setup 构建并测试，上传安装器、便携 zip 和 `SHA256SUMS.txt` 作为工件；推送 `v*` 标签（例如 `v1.6.1`）时会把这些资产附到对应 GitHub Release。没有签名密钥时不尝试签名。
 
 ## 目录结构
 
@@ -151,7 +156,7 @@ docs/                       使用说明与界面截图
 
 ## 代码签名
 
-当前 v1.6.0 的安装器和 exe **未进行数字签名**。发布时会提供 `SHA256SUMS.txt`，请以校验值为准。项目计划在仓库公开并满足条件后申请 [SignPath Foundation](https://signpath.org/) 的免费开源代码签名；在真正拿到受信任签名之前，不会把发布包描述为已签名，也不会分发自签名证书。签名相关流程见 [SECURITY.md](SECURITY.md)。
+当前 v1.6.1 的安装器和 exe **未进行数字签名**。发布时会提供 `SHA256SUMS.txt`，请以校验值为准。项目计划在仓库公开并满足条件后申请 [SignPath Foundation](https://signpath.org/) 的免费开源代码签名；在真正拿到受信任签名之前，不会把发布包描述为已签名，也不会分发自签名证书。签名相关流程见 [SECURITY.md](SECURITY.md)。
 
 ## 许可
 

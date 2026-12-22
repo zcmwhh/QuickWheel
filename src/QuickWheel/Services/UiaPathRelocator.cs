@@ -40,6 +40,7 @@ internal static class UiaPathRelocator
         var isCliMode = args.Length > 0 &&
                         (string.Equals(args[0], "--dump-taskbar", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(args[0], "--self-test", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(args[0], "--activate-existing", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(args[0], "--render-preview", StringComparison.OrdinalIgnoreCase));
 
         foreach (var candidateRoot in CandidateRoots())

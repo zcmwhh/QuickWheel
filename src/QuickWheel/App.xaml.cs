@@ -64,6 +64,13 @@ public partial class App : Application
                 return;
             }
 
+            if (e.Args.Length > 0 && string.Equals(e.Args[0], "--activate-existing", StringComparison.OrdinalIgnoreCase))
+            {
+                var requestedName = e.Args.Length > 1 ? string.Join(" ", e.Args.Skip(1)) : string.Empty;
+                Shutdown(await RunActivateExistingCliAsync(requestedName));
+                return;
+            }
+
             if (int.TryParse(FindArgumentValue(e.Args, "--elevated-replace"), out var replaceParentPid) && replaceParentPid > 0)
             {
                 Log.Info($"EVENT ELEVATION_REPLACE_WAITING oldPid={replaceParentPid}");
@@ -168,7 +175,7 @@ public partial class App : Application
             Log.Warn(loadResult.Warning);
         var elevated = ElevationService.IsElevated();
         var elevatedStart = args.Any(a => string.Equals(a, "--elevated-replace", StringComparison.OrdinalIgnoreCase));
-        Log.Info($"EVENT APP_START version=1.6.0 dataDir={AppPaths.DataDirectory} configCreated={loadResult.CreatedDefault} wheelMode={_config.WheelMode} shortcuts={_config.ShortcutWheelItems.Count} autoStart={_config.AutoStart} startupMode={_config.ResolvedStartupMode} elevated={elevated} framework={System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}");
+        Log.Info($"EVENT APP_START version=1.6.1 dataDir={AppPaths.DataDirectory} configCreated={loadResult.CreatedDefault} wheelMode={_config.WheelMode} shortcuts={_config.ShortcutWheelItems.Count} autoStart={_config.AutoStart} startupMode={_config.ResolvedStartupMode} elevated={elevated} framework={System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}");
 
         _resolver = new AppResolver(ShortcutIndex.Build());
         _taskbarService = new TaskbarService(_resolver);
@@ -345,6 +352,49 @@ public partial class App : Application
         }
         MainWindow = target;
         target.Show();
+    }
+
+    /// <summary>
+    /// Diagnostic CLI (no wheel input): refresh the taskbar, find an app by display name, and
+    /// only try to restore/focus an existing window. It never launches another instance.
+    /// Exit: 0 switched, 2 app not found, 3 no existing window, 4 window activation failed.
+    /// </summary>
+    private async Task<int> RunActivateExistingCliAsync(string requestedName)
+    {
+        try
+        {
+            var name = requestedName.Trim();
+            if (name.Length == 0)
+            {
+                Log.Info("EVENT CLI_ACTIVATE_EXISTING result=missing_name");
+                return 2;
+            }
+            var resolver = new AppResolver(ShortcutIndex.Build());
+            var taskbar = new TaskbarService(resolver);
+            var snapshot = await taskbar.RefreshAsync();
+            var app = snapshot.Apps.FirstOrDefault(a =>
+                string.Equals(a.DisplayName, name, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(a.DisplayName.Replace(' ', '_'), name, StringComparison.OrdinalIgnoreCase));
+            if (app is null)
+            {
+                Log.Info($"EVENT CLI_ACTIVATE_EXISTING name={name.Replace(' ', '_')} result=app_not_found");
+                return 2;
+            }
+            var activator = new WindowActivator();
+            var result = await activator.TryActivateExistingWindowAsync(WindowMatchTarget.FromTaskbar(app));
+            if (result is null)
+            {
+                Log.Info($"EVENT CLI_ACTIVATE_EXISTING name={app.DisplayName.Replace(' ', '_')} result=no_existing_window");
+                return 3;
+            }
+            Log.Info($"EVENT CLI_ACTIVATE_EXISTING name={app.DisplayName.Replace(' ', '_')} result={result.Outcome} method={result.Method}");
+            return result.Outcome == ActivationOutcome.Switched ? 0 : 4;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("CLI activate-existing 失败", ex);
+            return 4;
+        }
     }
 
     private static void SignalExistingExit()

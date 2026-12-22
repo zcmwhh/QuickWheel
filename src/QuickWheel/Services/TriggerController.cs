@@ -30,7 +30,7 @@ internal sealed class TriggerController : IDisposable
     private readonly HotkeyHook _hook;
     private readonly TaskbarService _taskbar;
     private readonly WindowActivator _activator;
-    private readonly ShortcutLauncher _shortcutLauncher = new();
+    private readonly ShortcutLauncher _shortcutLauncher;
     private readonly WheelWindow _wheelWindow;
     private readonly DispatcherTimer _selectionTimer;
     private AppConfig _config;
@@ -62,6 +62,7 @@ internal sealed class TriggerController : IDisposable
         _hook = hook;
         _taskbar = taskbar;
         _activator = activator;
+        _shortcutLauncher = new ShortcutLauncher(activator);
         _wheelWindow = wheelWindow;
         _config = config.Clone().Sanitize();
         _hook.SetTrigger(CurrentHotkeyOption());

@@ -3,7 +3,7 @@
 ; no taskbar pin. The only shortcut is the Start Menu entry chosen by the user.
 
 #ifndef AppVersion
-  #define AppVersion "1.6.0"
+  #define AppVersion "1.6.1"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\artifacts\publish"

@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using QuickWheel.Models;
 using QuickWheel.Native;
@@ -44,29 +45,9 @@ internal sealed class WindowActivator
 
     public async Task<ActivationResult> ActivateAsync(TaskbarAppInfo app)
     {
-        WindowCandidate? best = null;
-        var bestScore = 0;
-        try
-        {
-            best = FindBestWindow(app, out bestScore);
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"匹配已运行窗口失败：{ex.Message}");
-        }
-
-        if (best is not null)
-        {
-            var foregrounded = ForceForegroundWindow(best.Handle);
-            await Task.Delay(60);
-            if (foregrounded && NativeMethods.GetForegroundWindow() == best.Handle)
-            {
-                var message = $"已切换到「{app.DisplayName}」的窗口：{best.Title}";
-                Log.Info(message);
-                return new ActivationResult(ActivationOutcome.Switched, message, $"window(score={bestScore})");
-            }
-            Log.Warn($"找到「{app.DisplayName}」窗口但未能切到前台，尝试启动/激活：{best.Title}");
-        }
+        var existing = await TryActivateExistingWindowAsync(WindowMatchTarget.FromTaskbar(app)).ConfigureAwait(true);
+        if (existing is not null)
+            return existing;
 
         try
         {
@@ -81,6 +62,58 @@ internal sealed class WindowActivator
             Log.Error(message, ex);
             return new ActivationResult(ActivationOutcome.Failed, message, "none");
         }
+    }
+
+    /// <summary>
+    /// Tries to bring an already-open window to the foreground. Returns null when no
+    /// window matches (caller may launch), or a Switched/Failed result when a match exists.
+    /// Once a matching window is found, the caller must not launch a second instance.
+    /// </summary>
+    public async Task<ActivationResult?> TryActivateExistingWindowAsync(WindowMatchTarget target)
+    {
+        WindowCandidate? best = null;
+        var bestScore = 0;
+        try
+        {
+            best = FindBestWindow(target, out bestScore);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"匹配已运行窗口失败：{ex.Message}");
+        }
+
+        if (best is null)
+            return null;
+
+        var iconicBefore = NativeMethods.IsIconic(best.Handle);
+        var foregroundBefore = NativeMethods.GetForegroundWindow();
+        var foregrounded = false;
+        try
+        {
+            foregrounded = ForceForegroundWindow(best.Handle);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"尝试恢复「{target.DisplayName}」窗口失败：{ex.Message}");
+        }
+        await Task.Delay(80).ConfigureAwait(true);
+        var foregroundAfter = NativeMethods.GetForegroundWindow();
+        var success = foregrounded && foregroundAfter == best.Handle;
+        Log.Info($"窗口激活：'{target.DisplayName}' → '{best.Title}' success={success} source={target.Source} " +
+                 $"iconicBefore={iconicBefore} foregroundBefore=0x{foregroundBefore.ToInt64():X} " +
+                 $"foregroundAfter=0x{foregroundAfter.ToInt64():X} target=0x{best.Handle.ToInt64():X}");
+
+        if (success)
+        {
+            var message = $"已切换到「{target.DisplayName}」的窗口：{best.Title}";
+            Log.Info(message);
+            return new ActivationResult(ActivationOutcome.Switched, message, $"window(score={bestScore})");
+        }
+
+        var failure = $"找到「{target.DisplayName}」已打开的窗口，但未能切到前台：{best.Title}";
+        Log.Warn(failure + "（不会启动第二份）");
+        return new ActivationResult(ActivationOutcome.Failed,
+            failure + "。请再试一次，或从任务栏手动切到该窗口。", "window-failed");
     }
 
     private string Launch(TaskbarAppInfo app)
@@ -132,16 +165,15 @@ internal sealed class WindowActivator
         throw new InvalidOperationException("没有可用的启动路径。");
     }
 
-    private WindowCandidate? FindBestWindow(TaskbarAppInfo app, out int bestScore)
+    private WindowCandidate? FindBestWindow(WindowMatchTarget target, out int bestScore)
     {
         bestScore = 0;
         WindowCandidate? best = null;
-        var rawPath = AppResolver.TryResolveAppIdPath(app.AppId);
         var candidates = EnumerateWindows();
 
         foreach (var candidate in candidates)
         {
-            var score = ScoreCandidate(candidate, app, rawPath);
+            var score = ScoreCandidate(candidate, target);
             if (score < 60)
                 continue;
 
@@ -155,7 +187,8 @@ internal sealed class WindowActivator
         }
 
         if (best is not null)
-            Log.Info($"窗口匹配：'{app.DisplayName}' → '{best.Title}'（score={bestScore}, pid={best.ProcessId}）");
+            Log.Info($"窗口匹配：'{target.DisplayName}' → '{best.Title}'（score={bestScore}, pid={best.ProcessId}, " +
+                     $"iconic={best.IsMinimized}, source={target.Source}）");
         return best;
     }
 
@@ -168,37 +201,40 @@ internal sealed class WindowActivator
         return candidate.ZOrder < currentBest.ZOrder;
     }
 
-    private int ScoreCandidate(WindowCandidate window, TaskbarAppInfo app, string? rawPath)
+    private int ScoreCandidate(WindowCandidate window, WindowMatchTarget target)
     {
         var score = 0;
         if (!string.IsNullOrEmpty(window.AppUserModelId) &&
-            string.Equals(window.AppUserModelId, app.AppId, StringComparison.OrdinalIgnoreCase))
+            string.Equals(window.AppUserModelId, target.AppId, StringComparison.OrdinalIgnoreCase))
             score += 140;
 
         if (!string.IsNullOrEmpty(window.ProcessPath))
         {
-            if (PathsEqual(window.ProcessPath, rawPath))
+            if (PathsEqual(window.ProcessPath, target.RawPath))
                 score += 130;
-            if (PathsEqual(window.ProcessPath, app.ExecutablePath))
+            if (PathsEqual(window.ProcessPath, target.ExecutablePath))
                 score += 120;
+            if (!string.IsNullOrEmpty(target.ExecutableFileName) &&
+                string.Equals(Path.GetFileName(window.ProcessPath), target.ExecutableFileName, StringComparison.OrdinalIgnoreCase))
+                score += 125;
         }
 
-        if (TitleStrongMatch(window.Title, app.DisplayName))
+        if (TitleStrongMatch(window.Title, target.DisplayName))
             score += 80;
 
         if (!string.IsNullOrWhiteSpace(window.ProcessPath))
         {
             var processStem = Path.GetFileNameWithoutExtension(window.ProcessPath);
             if (processStem.Length >= 3 &&
-                string.Equals(NormalizeToken(processStem), NormalizeToken(app.DisplayName), StringComparison.OrdinalIgnoreCase))
+                string.Equals(NormalizeToken(processStem), NormalizeToken(target.DisplayName), StringComparison.OrdinalIgnoreCase))
                 score += 45;
 
             var (product, description) = ReadVersionInfo(window.ProcessPath);
-            if (TextCloselyMatches(product, app.DisplayName) || TextCloselyMatches(description, app.DisplayName))
+            if (TextCloselyMatches(product, target.DisplayName) || TextCloselyMatches(description, target.DisplayName))
                 score += 65;
-            else if (app.DisplayName.Length >= 4 &&
-                     (product.Contains(app.DisplayName, StringComparison.OrdinalIgnoreCase) ||
-                      description.Contains(app.DisplayName, StringComparison.OrdinalIgnoreCase)))
+            else if (target.DisplayName.Length >= 4 &&
+                     (product.Contains(target.DisplayName, StringComparison.OrdinalIgnoreCase) ||
+                      description.Contains(target.DisplayName, StringComparison.OrdinalIgnoreCase)))
                 score += 30;
         }
 
@@ -359,12 +395,42 @@ internal sealed class WindowActivator
     {
         if (hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd))
             return false;
-        if (NativeMethods.IsIconic(hwnd))
-            NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
-        else if (NativeMethods.GetForegroundWindow() != hwnd)
-            NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOW);
+        if (NativeMethods.GetForegroundWindow() == hwnd && !NativeMethods.IsIconic(hwnd))
+            return true;
+
+        // Restoring a minimized window is asynchronous for many apps (WeChat/Qt is a known
+        // example): the old implementation checked GetForegroundWindow immediately after a
+        // blocking ShowWindow call, saw the previous foreground window, then launched a
+        // second instance. ShowWindowAsync + waiting for the transition fixes that and also
+        // lets Windows itself activate the restored window.
+        var wasIconic = NativeMethods.IsIconic(hwnd);
+        if (wasIconic)
+        {
+            NativeMethods.ShowWindowAsync(hwnd, NativeMethods.SW_RESTORE);
+            WaitFor(() => !NativeMethods.IsIconic(hwnd), 700);
+            if (NativeMethods.IsIconic(hwnd))
+            {
+                NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
+                WaitFor(() => !NativeMethods.IsIconic(hwnd), 220);
+            }
+            // Restoring the window often activates it, but the foreground transition can
+            // arrive a few milliseconds after the iconic bit clears. Wait for it explicitly.
+            if (WaitFor(() => NativeMethods.GetForegroundWindow() == hwnd, 220))
+                return true;
+        }
+
+        if (!NativeMethods.IsWindowVisible(hwnd))
+        {
+            NativeMethods.ShowWindowAsync(hwnd, NativeMethods.SW_SHOW);
+            WaitFor(() => NativeMethods.IsWindowVisible(hwnd), 260);
+        }
 
         if (NativeMethods.GetForegroundWindow() == hwnd)
+            return true;
+
+        // First try the normal path. A non-minimized window usually succeeds here.
+        NativeMethods.SetForegroundWindow(hwnd);
+        if (WaitFor(() => NativeMethods.GetForegroundWindow() == hwnd, 160))
             return true;
 
         var currentThread = NativeMethods.GetCurrentThreadId();
@@ -372,27 +438,55 @@ internal sealed class WindowActivator
         var foregroundThread = foreground == IntPtr.Zero
             ? 0
             : NativeMethods.GetWindowThreadProcessId(foreground, out _);
-        var attached = false;
+        var targetThread = NativeMethods.GetWindowThreadProcessId(hwnd, out _);
+        var attachedForeground = false;
+        var attachedTarget = false;
         if (foregroundThread != 0 && foregroundThread != currentThread)
-            attached = NativeMethods.AttachThreadInput(currentThread, foregroundThread, true);
+            attachedForeground = NativeMethods.AttachThreadInput(currentThread, foregroundThread, true);
+        if (targetThread != 0 && targetThread != currentThread && targetThread != foregroundThread)
+            attachedTarget = NativeMethods.AttachThreadInput(currentThread, targetThread, true);
         try
         {
+            if (wasIconic || NativeMethods.IsIconic(hwnd))
+                NativeMethods.ShowWindowAsync(hwnd, NativeMethods.SW_RESTORE);
+            if (!NativeMethods.IsWindowVisible(hwnd))
+                NativeMethods.ShowWindowAsync(hwnd, NativeMethods.SW_SHOW);
+
             NativeMethods.BringWindowToTop(hwnd);
             NativeMethods.SetForegroundWindow(hwnd);
-            if (NativeMethods.GetForegroundWindow() == hwnd)
+            NativeMethods.SetActiveWindow(hwnd);
+            NativeMethods.SetFocus(hwnd);
+            NativeMethods.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_SHOWWINDOW);
+            if (WaitFor(() => NativeMethods.GetForegroundWindow() == hwnd, 240))
                 return true;
 
             NativeMethods.SwitchToThisWindow(hwnd, true);
-            if (NativeMethods.GetForegroundWindow() == hwnd)
+            if (WaitFor(() => NativeMethods.GetForegroundWindow() == hwnd, 190))
                 return true;
 
             NativeMethods.SetForegroundWindow(hwnd);
-            return NativeMethods.GetForegroundWindow() == hwnd;
+            return WaitFor(() => NativeMethods.GetForegroundWindow() == hwnd, 160);
         }
         finally
         {
-            if (attached)
+            if (attachedTarget)
+                NativeMethods.AttachThreadInput(currentThread, targetThread, false);
+            if (attachedForeground)
                 NativeMethods.AttachThreadInput(currentThread, foregroundThread, false);
+        }
+    }
+
+    private static bool WaitFor(Func<bool> condition, int timeoutMs)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        while (true)
+        {
+            if (condition())
+                return true;
+            if (stopwatch.ElapsedMilliseconds >= timeoutMs)
+                return false;
+            Thread.Sleep(20);
         }
     }
 }

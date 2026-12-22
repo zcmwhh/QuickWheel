@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.6.1 — 2026-12-23
+
+### Fixed
+
+- **Selecting an already-running app no longer launches a second instance.** Both wheels now look for an existing top-level window first (taskbar apps and user-configured shortcuts alike). When a matching window is found, the app restores it if minimized and brings it to the foreground; it launches only when no window exists.
+- Windows whose minimized restore is asynchronous (observed with the Qt-based Weixin/微信 main window) are now handled correctly: the old code called `ShowWindow(SW_RESTORE)` and checked the foreground state in the same instant, saw the previous foreground window, then fell through to launching another instance. The new activation waits for the restore, attaches to foreground/target input queues if needed, and verifies the result.
+- If a matching existing window was found but Windows refuses to let it become foreground, the activation now returns a clear failure instead of falling back to launching a duplicate.
+- V1.6.1 also makes the existing-window path work for user-defined shortcuts (second wheel), resolving `.exe`, `.lnk`, and `shell:AppsFolder\...` targets and matching by executable path/file name, AUMID, window title, and process metadata.
+
+### Added
+
+- Regression coverage inside the end-to-end self-test: a minimized test target is restored and focused through the real wheel without relaunching its process; the shortcut launcher is separately verified against the same running window.
+- Diagnostic CLI `--activate-existing <display-name>`: tries only to restore/focus an already-running taskbar app and never launches a new instance (exit 0 switched, 2 app not found, 3 no existing window, 4 focus failed).
+
+### Verification
+
+- Debug-build Weixin/微信 check: matched `微信` (pid 32640, Qt window, `iconic=True`), restored and foregrounded the same HWND; Weixin process count stayed 5 -> 5 and main-window count stayed 1 -> 1.
+- Final v1.6.1 release build: core tests 34/34; CapsLock end-to-end 101/101; F9 end-to-end 99/99 (includes 8 new existing-window/minimized-target/shortcut regression checks).
+- Real Weixin/微信 final-release check: miniaturized WeChat (`iconic=True`) became foreground on the same HWND; total Weixin processes 5 -> 5, main-window processes 1 -> 1; no second instance.
+- v1.6.1 remains **unsigned**; checksums and SmartScreen instructions unchanged.
+
 ## v1.6.0 — 2026-12-22
 
 ### Added

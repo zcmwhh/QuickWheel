@@ -139,6 +139,7 @@ internal sealed class SelfTestRunner
             {
                 await RunShortPressAsync();
                 await RunLongPressConfirmAsync();
+                await RunExistingWindowRegressionAsync();
                 await RunVectorDirectionProbesAsync();
                 await RunReverseVectorAsync();
                 await RunJoystickRegressionAsync();
@@ -445,6 +446,94 @@ internal sealed class SelfTestRunner
         AddCheck("long_press_confirm_keeps_capslock_state", IsCapsOn() == capsBefore, $"capsBefore={capsBefore}; capsAfter={IsCapsOn()}");
         AddCheck("test_target_process_still_single_instance", _targetProcess is { HasExited: false }, "验收目标是切换已有窗口而不是新开进程");
 
+        await RestoreOriginalForegroundAsync();
+    }
+
+    /// <summary>
+    /// Regression for the v1.6.1 bug: a minimized running app must be restored and focused,
+    /// never launched a second time. The same core is exercised for a user-configured shortcut
+    /// (second wheel path) via ShortcutLauncher.
+    /// </summary>
+    private async Task RunExistingWindowRegressionAsync()
+    {
+        await RestoreOriginalForegroundAsync();
+        if (_targetHwnd == IntPtr.Zero || _targetProcess is null || _targetProcess.HasExited ||
+            _controller is null || _wheel is null || _activator is null)
+        {
+            AddCheck("existing_window_regression_setup", false, "验收测试窗口或控制器不可用");
+            return;
+        }
+
+        NativeMethods.ShowWindow(_targetHwnd, NativeMethods.SW_MINIMIZE);
+        await Task.Delay(350);
+        AddCheck("existing_window_test_target_minimized", NativeMethods.IsIconic(_targetHwnd),
+            $"hwnd=0x{_targetHwnd.ToInt64():X}; iconic={NativeMethods.IsIconic(_targetHwnd)}");
+        if (!NativeMethods.IsIconic(_targetHwnd))
+            return;
+
+        await MoveToNeutralPointAsync();
+        var activationsBefore = _activationCount;
+        await SendTriggerDownAsync();
+        if (!await WaitForWheelShownAsync(3500))
+        {
+            AddCheck("existing_window_test_wheel_shown", false, "轮盘未出现");
+            await AbortHeldTriggerAsync();
+            return;
+        }
+        await Task.Delay(100);
+        var apps = _controller.CurrentApps.ToList();
+        var index = apps.FindIndex(a => string.Equals(a.AppId, _targetAppId, StringComparison.OrdinalIgnoreCase));
+        AddCheck("existing_window_test_target_still_in_wheel", index >= 0,
+            $"targetIndex={index}; apps={apps.Count}; targetAppId={_targetAppId}");
+        if (index < 0)
+        {
+            await CancelShownWithEscapeAsync();
+            return;
+        }
+
+        await SlideDirectionAsync(WheelMath.GetSector(index, apps.Count).CenterDegrees, VectorMagnitude);
+        var selected = await WaitForSelectionAsync(index, 900);
+        AddCheck("existing_window_test_minimized_target_selectable", selected && _controller.SelectedIndex == index,
+            $"expected={index}; actual={_controller.SelectedIndex}");
+        await SendTriggerUpAsync();
+        var activated = await WaitUntilAsync(() => _activationCount > activationsBefore, 5000);
+        var result = _lastActivation;
+        AddCheck(
+            "existing_window_test_switches_without_second_launch",
+            activated && result is not null && result.Outcome == ActivationOutcome.Switched &&
+            result.Method.StartsWith("window", StringComparison.Ordinal),
+            $"activated={activated}; outcome={result?.Outcome}; method={result?.Method}; message={result?.Message}");
+        var targetForeground = await WaitUntilAsync(
+            () => NativeMethods.GetForegroundWindow() == _targetHwnd && !NativeMethods.IsIconic(_targetHwnd), 3000);
+        AddCheck("existing_window_test_minimized_target_foregrounded", targetForeground,
+            $"foreground=0x{NativeMethods.GetForegroundWindow().ToInt64():X}; target=0x{_targetHwnd.ToInt64():X}; iconic={NativeMethods.IsIconic(_targetHwnd)}");
+        AddCheck("existing_window_test_target_process_still_running", _targetProcess is { HasExited: false },
+            "切换已有窗口不应重启验收目标进程");
+
+        // Second wheel path: ShortcutLauncher must use the same existing-window lookup.
+        await RestoreOriginalForegroundAsync();
+        NativeMethods.ShowWindow(_targetHwnd, NativeMethods.SW_MINIMIZE);
+        await Task.Delay(350);
+        var targetExe = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(targetExe) || !File.Exists(targetExe))
+        {
+            AddCheck("shortcut_existing_window_test_setup", false, $"当前进程路径不可用：{targetExe}");
+        }
+        else
+        {
+            var shortcut = new WheelShortcut { Name = "验收测试窗口", Target = targetExe };
+            var launcher = new ShortcutLauncher(_activator);
+            var shortcutResult = await launcher.LaunchAsync(shortcut);
+            AddCheck(
+                "shortcut_existing_window_switches_without_relaunch",
+                shortcutResult.Outcome == ActivationOutcome.Switched &&
+                shortcutResult.Method.StartsWith("window", StringComparison.Ordinal),
+                $"outcome={shortcutResult.Outcome}; method={shortcutResult.Method}; message={shortcutResult.Message}");
+            var shortcutForeground = await WaitUntilAsync(
+                () => NativeMethods.GetForegroundWindow() == _targetHwnd && !NativeMethods.IsIconic(_targetHwnd), 3000);
+            AddCheck("shortcut_existing_window_foregrounded", shortcutForeground,
+                $"foreground=0x{NativeMethods.GetForegroundWindow().ToInt64():X}; target=0x{_targetHwnd.ToInt64():X}; iconic={NativeMethods.IsIconic(_targetHwnd)}");
+        }
         await RestoreOriginalForegroundAsync();
     }
 
@@ -826,6 +915,7 @@ internal sealed class SelfTestRunner
         var foregroundBefore = NativeMethods.GetForegroundWindow();
         var activationsBefore = _activationCount;
         var existingExplorerWindows = GetExplorerCabinetWindows();
+        var hadExistingExplorerWindows = existingExplorerWindows.Count > 0;
         await SendTriggerDownAsync();
         if (!await WaitForWheelShownAsync(3500))
         {
@@ -865,33 +955,60 @@ internal sealed class SelfTestRunner
         await SendTriggerUpAsync();
         var activated = await WaitUntilAsync(() => _activationCount > activationsBefore, 4500);
         var result = _lastActivation;
+        if (hadExistingExplorerWindows)
+        {
+            AddCheck(
+                "shortcut_wheel_release_focuses_existing_window",
+                activated && result is not null && result.Outcome == ActivationOutcome.Switched &&
+                result.Method.StartsWith("window", StringComparison.Ordinal),
+                $"existingExplorerWindows={existingExplorerWindows.Count}; activated={activated}; outcome={result?.Outcome}; method={result?.Method}; message={result?.Message}");
+        }
+        else
+        {
+            AddCheck(
+                "shortcut_wheel_release_launches_system_shortcut",
+                activated && result is not null && result.Outcome == ActivationOutcome.Launched && result.Method == "shortcut",
+                $"activated={activated}; outcome={result?.Outcome}; method={result?.Method}; message={result?.Message}");
+        }
         AddCheck(
-            "shortcut_wheel_release_launches_system_shortcut",
-            activated && result is not null && result.Outcome == ActivationOutcome.Launched && result.Method == "shortcut",
-            $"activated={activated}; outcome={result?.Outcome}; method={result?.Method}; message={result?.Message}");
-        AddCheck(
-            "shortcut_wheel_hidden_after_launch",
+            "shortcut_wheel_hidden_after_activation",
             !_wheel.IsVisible && !_controller.IsShowing,
             $"visible={_wheel.IsVisible}; showing={_controller.IsShowing}");
         AddCheck(
-            "shortcut_launch_restores_cursor",
+            "shortcut_activation_restores_cursor",
             IsCursorVisible() && CursorNear(captureOrigin) && !_controller.PointerCaptured,
             $"cursorVisible={IsCursorVisible()}; cursor={CursorPositionText()}; captureOrigin={captureOrigin.X},{captureOrigin.Y}");
 
-        var opened = new List<IntPtr>();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.ElapsedMilliseconds < 6500)
+        if (hadExistingExplorerWindows)
         {
-            var now = GetExplorerCabinetWindows();
-            opened = now.Where(h => !existingExplorerWindows.Contains(h)).ToList();
-            if (opened.Count > 0)
-                break;
-            await Task.Delay(150);
+            var focusedExisting = await WaitUntilAsync(
+                () => existingExplorerWindows.Contains(NativeMethods.GetForegroundWindow()), 2500);
+            AddCheck("shortcut_existing_window_brought_to_foreground", focusedExisting,
+                $"foreground=0x{NativeMethods.GetForegroundWindow().ToInt64():X}; existingExplorerWindows={existingExplorerWindows.Count}");
+            var duplicates = GetExplorerCabinetWindows().Where(h => !existingExplorerWindows.Contains(h)).ToList();
+            AddCheck("shortcut_existing_window_did_not_open_duplicate", duplicates.Count == 0,
+                $"newExplorerWindows={duplicates.Count}; target=此电脑");
+            foreach (var handle in duplicates)
+                PostClose(handle);
         }
-        AddCheck("shortcut_launch_created_a_window", opened.Count > 0, $"newExplorerWindows={opened.Count}; target=此电脑");
-        foreach (var handle in opened)
-            PostClose(handle);
-        await Task.Delay(500);
+        else
+        {
+            var opened = new List<IntPtr>();
+            var stopwatch = Stopwatch.StartNew();
+            while (stopwatch.ElapsedMilliseconds < 6500)
+            {
+                var now = GetExplorerCabinetWindows();
+                opened = now.Where(h => !existingExplorerWindows.Contains(h)).ToList();
+                if (opened.Count > 0)
+                    break;
+                await Task.Delay(150);
+            }
+            AddCheck("shortcut_launch_created_a_window", opened.Count > 0,
+                $"newExplorerWindows={opened.Count}; target=此电脑");
+            foreach (var handle in opened)
+                PostClose(handle);
+            await Task.Delay(500);
+        }
         await RestoreOriginalForegroundAsync();
     }
 

@@ -9,14 +9,26 @@ namespace QuickWheel.Services;
 /// <summary>Launches one user-configured system shortcut through the normal shell.</summary>
 internal sealed class ShortcutLauncher
 {
-    public Task<ActivationResult> LaunchAsync(WheelShortcut shortcut)
+    private readonly WindowActivator _activator;
+
+    public ShortcutLauncher(WindowActivator activator)
+    {
+        _activator = activator;
+    }
+
+    public async Task<ActivationResult> LaunchAsync(WheelShortcut shortcut)
     {
         var name = string.IsNullOrWhiteSpace(shortcut.Name) ? "快捷方式" : shortcut.Name.Trim();
         try
         {
+            var existing = await _activator.TryActivateExistingWindowAsync(WindowMatchTarget.FromShortcut(shortcut))
+                .ConfigureAwait(true);
+            if (existing is not null)
+                return existing;
+
             var target = Environment.ExpandEnvironmentVariables((shortcut.Target ?? string.Empty).Trim());
             if (target.Length == 0)
-                return Task.FromResult(new ActivationResult(ActivationOutcome.Failed, $"「{name}」没有设置启动目标。", "shortcut"));
+                return new ActivationResult(ActivationOutcome.Failed, $"「{name}」没有设置启动目标。", "shortcut");
             var arguments = Environment.ExpandEnvironmentVariables((shortcut.Arguments ?? string.Empty).Trim());
             try
             {
@@ -40,12 +52,12 @@ internal sealed class ShortcutLauncher
                 });
             }
             Log.Info($"已启动系统快捷方式「{name}」（shortcut）：{target} {arguments}".TrimEnd());
-            return Task.FromResult(new ActivationResult(ActivationOutcome.Launched, $"已启动「{name}」", "shortcut"));
+            return new ActivationResult(ActivationOutcome.Launched, $"已启动「{name}」", "shortcut");
         }
         catch (Exception ex)
         {
             Log.Warn($"启动系统快捷方式「{name}」失败：{ex.Message}");
-            return Task.FromResult(new ActivationResult(ActivationOutcome.Failed, $"启动「{name}」失败：{ex.Message}", "shortcut"));
+            return new ActivationResult(ActivationOutcome.Failed, $"启动「{name}」失败：{ex.Message}", "shortcut");
         }
     }
 }
