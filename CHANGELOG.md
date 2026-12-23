@@ -1,5 +1,34 @@
 # Changelog
 
+## v1.6.2 — 2026-12-23
+
+### Fixed — UI thread / input-hook stalls after switching
+
+- **The v1.6.1 foreground fix no longer blocks the WPF UI thread.** `WindowActivator` previously enumerated every top-level window, read process/version metadata and then waited with synchronous `Thread.Sleep` polls (up to ~1 s in the worst path) on the UI thread. That thread also services the global low-level keyboard/mouse hooks installed by QuickWheel, so every switch could briefly starve system input — especially noticeable while a heavy game was running.
+  - Window enumeration / scoring now runs on a `Task.Run` worker; foreground restore and verification use `Task.Delay`-based async polling instead of `Thread.Sleep`, leaving the message pump and hooks responsive.
+  - The "already matched a window → never fall back to launching a second copy" rule from v1.6.1 is unchanged, as are the restore/focus fallbacks (including minimized WeChat/Qt windows).
+- **Backdrop capture and blur no longer run synchronously on the UI thread while opening the wheel.** `BackdropBlur.TryCapture` (GDI screen copy + three-pass CPU blur) now runs on a background task before the overlay is shown. If the trigger is released while capture is in flight, the show is aborted safely.
+- **Full-screen games/videos skip the expensive path.** When the foreground window covers the whole monitor (or the shell reports D3D exclusive full-screen), v1.6.2 skips the desktop capture/blur and the 135 ms open animation, using the existing soft pastel glass fallback instead. Normal windows keep the real frosted backdrop.
+- Added diagnostic timing logs: `enumMs` on window matches, `focusWaitMs` / `uiAsync=true` on activations, and `captureMs` / `BACKDROP_SKIPPED` on wheel backdrop preparation.
+
+### Added
+
+- End-to-end self-test check `existing_window_test_ui_thread_responsive_during_activation`: a 10 ms `DispatcherTimer` heartbeat runs from trigger release through activation and fails if the UI thread stalls ≥200 ms. v1.6.2 measured max gaps of 23–32 ms.
+- Core test for the full-monitor heuristic (`fullscreen_heuristic_distinguishes_full_monitor_from_work_area`).
+- Hidden diagnostic CLI `--foreground-state` (logs `EVENT FOREGROUND_STATE fullscreen=True/False`; exit 0 = fullscreen detected, 1 = not).
+- `cursor_follow_release_confirms_highlighted_target` now selects the running self-test target instead of assuming a user app at angle 0 is open; it no longer fails just because WeChat is pinned but closed.
+
+### Measured before / after
+
+- v1.6.1 real log baseline (`%APPDATA%\QuickWheel\logs\quickwheel.log`, 2026-12-23): 10 matched activations, match → "window activation" median 208 ms / max 360 ms (includes the intentional 80 ms verify delay), so synchronous UI blocking reached ≈280 ms (median ≈128 ms). 26 wheel shows: hold → wheel window shown median 86 ms / max 1383 ms; capture+blur on the UI thread median 36 ms / max 463 ms; taskbar read runs on a worker (median 42 ms / max 1030 ms). The 16:39:05 Minecraft session showed 720 ms hold → shown: 344 ms hold→taskbar done (worker; read itself logged 312 ms) + 246 ms capture/blur (UI thread) + 130 ms window show.
+- v1.6.2 debug self-test (same activation path): UI thread heartbeat max gap **23–32 ms**; window enumeration **1–20 ms** on worker; foreground wait **29–31 ms** asynchronous; capture **24–83 ms** on worker; full-screen detector verified with a synthetic full-monitor window (`fullscreen=True`, exit 0). Final release-build measurements and selftest counts are recorded below after verification.
+
+### Verification
+
+- v1.6.2 verification build: core tests **35/35**; CapsLock end-to-end **102/102**; F9 end-to-end **100/100**. The new UI heartbeat measured max gaps of **22.2 ms** (CapsLock) and **19.2 ms** (F9) during the release→activation transition, with `focusWaitMs=29` for the minimized-target switch and `enumMs=0–21`; backdrop capture was `captureMs=30–50 async=true`.
+- The full-screen detector was verified against a synthetic borderless window covering the primary monitor (`--foreground-state` → `fullscreen=True`, exit 0).
+- v1.6.2 remains **unsigned**; checksums and SmartScreen instructions unchanged.
+
 ## v1.6.1 — 2026-12-23
 
 ### Fixed

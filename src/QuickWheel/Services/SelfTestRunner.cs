@@ -228,7 +228,7 @@ internal sealed class SelfTestRunner
 
         if (_originalForeground != IntPtr.Zero && NativeMethods.GetForegroundWindow() != _originalForeground)
         {
-            WindowActivator.ForceForegroundWindow(_originalForeground);
+            await WindowActivator.ForceForegroundWindowAsync(_originalForeground);
             await Task.Delay(180);
         }
         AddCheck(
@@ -495,6 +495,27 @@ internal sealed class SelfTestRunner
         var selected = await WaitForSelectionAsync(index, 900);
         AddCheck("existing_window_test_minimized_target_selectable", selected && _controller.SelectedIndex == index,
             $"expected={index}; actual={_controller.SelectedIndex}");
+        // Measure UI-thread responsiveness across the whole release -> activation transition.
+        // The v1.6.1 regression had synchronous Thread.Sleep waits here (hundreds of ms).
+        var heartbeat = new DispatcherTimer(DispatcherPriority.Send)
+        {
+            Interval = TimeSpan.FromMilliseconds(10),
+        };
+        var heartbeatLast = Stopwatch.GetTimestamp();
+        var maxGapMs = 0.0;
+        var heartbeatTicks = 0;
+        EventHandler heartbeatHandler = (_, _) =>
+        {
+            var now = Stopwatch.GetTimestamp();
+            var gapMs = (now - heartbeatLast) * 1000.0 / Stopwatch.Frequency;
+            if (gapMs > maxGapMs)
+                maxGapMs = gapMs;
+            heartbeatLast = now;
+            heartbeatTicks++;
+        };
+        heartbeat.Tick += heartbeatHandler;
+        heartbeatLast = Stopwatch.GetTimestamp();
+        heartbeat.Start();
         await SendTriggerUpAsync();
         var activated = await WaitUntilAsync(() => _activationCount > activationsBefore, 5000);
         var result = _lastActivation;
@@ -505,8 +526,13 @@ internal sealed class SelfTestRunner
             $"activated={activated}; outcome={result?.Outcome}; method={result?.Method}; message={result?.Message}");
         var targetForeground = await WaitUntilAsync(
             () => NativeMethods.GetForegroundWindow() == _targetHwnd && !NativeMethods.IsIconic(_targetHwnd), 3000);
+        heartbeat.Stop();
+        heartbeat.Tick -= heartbeatHandler;
         AddCheck("existing_window_test_minimized_target_foregrounded", targetForeground,
             $"foreground=0x{NativeMethods.GetForegroundWindow().ToInt64():X}; target=0x{_targetHwnd.ToInt64():X}; iconic={NativeMethods.IsIconic(_targetHwnd)}");
+        AddCheck("existing_window_test_ui_thread_responsive_during_activation",
+            heartbeatTicks >= 3 && maxGapMs < 200.0,
+            $"heartbeatTicks={heartbeatTicks}; maxGapMs={maxGapMs:0.#}; thresholdMs=200");
         AddCheck("existing_window_test_target_process_still_running", _targetProcess is { HasExited: false },
             "切换已有窗口不应重启验收目标进程");
 
@@ -1314,8 +1340,19 @@ internal sealed class SelfTestRunner
             $"wheelCenter={wheelCenter.X},{wheelCenter.Y}; triggerPoint={triggerPoint.X},{triggerPoint.Y}; screenCenter={screenCenter.X},{screenCenter.Y}; rectCenter={WheelRectCenterText()}; cursorVisible={IsCursorVisible()}; pointerCaptured={_controller.PointerCaptured}; wheelActive={_wheel!.IsWheelActive}");
 
         var count = _controller.CurrentApps.Count;
-        var index = WheelMath.GetSelectionIndex(300, 0, count, 0);
-        await SlideDirectionAsync(0, 300);
+        // Use the running self-test target rather than a user app that happens to sit at
+        // angle 0 (it may be pinned/not running). The activation assertion below requires
+        // an existing window to switch to.
+        var index = _controller.CurrentApps.ToList().FindIndex(a =>
+            string.Equals(a.AppId, _targetAppId, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            AddCheck("cursor_follow_release_confirms_highlighted_target", false,
+                $"验收目标不在当前圆盘：targetAppId={_targetAppId}");
+            await CancelShownWithEscapeAsync();
+            return;
+        }
+        await SlideDirectionAsync(WheelMath.GetSector(index, count).CenterDegrees, 300);
         var selected = await WaitForSelectionAsync(index, 1300);
         AddCheck(
             "cursor_follow_still_selects_by_cursor_direction",
@@ -1631,7 +1668,7 @@ internal sealed class SelfTestRunner
             return;
         if (NativeMethods.GetForegroundWindow() == _originalForeground)
             return;
-        WindowActivator.ForceForegroundWindow(_originalForeground);
+        await WindowActivator.ForceForegroundWindowAsync(_originalForeground);
         await Task.Delay(180);
     }
 

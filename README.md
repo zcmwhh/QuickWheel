@@ -8,6 +8,7 @@ Windows 10/11 x64 的托盘快捷启动轮盘：**按住触发键 → 轮盘出�
 - v1.5.0 起是白色通透 iOS 毛玻璃界面：显示前抓取轮盘背后的桌面并做模糊（抓取图只在内存里，隐藏即丢弃），周围只显示图标；中心用鼠标图标提示“切换 / 关闭”；选中图标有约 0.34 秒的弹簧放大、轻微上浮、蓝色光晕和一次性波纹。
 - v1.6.0 新增当前用户安装器、干净卸载、旧迁移副本自动清理、日志轮转，以及“关闭 / 普通权限 / 管理员权限”三种开机自启动模式。
 - v1.6.1 修复“已运行的应用又被启动一份”：两个圆盘选中目标时，会先查找该应用已有的顶层窗口（包括最小化到任务栏的微信），恢复并置于前台；只有找不到窗口时才启动。即使存在窗口但置前失败，也只报告错误，不再启动第二份。
+- v1.6.2 修复切换应用/游戏时的卡顿：窗口枚举、置前等待和毛玻璃抓屏不再同步阻塞 WPF 界面线程（全局低级输入钩子可以持续处理消息）；前景是全屏游戏/全屏视频时跳过桌面抓屏与模糊，直接使用柔和粉蓝渐变玻璃，并跳过打开动画。
 
 ![QuickWheel 毛玻璃轮盘](docs/images/wheel-preview.png)
 
@@ -17,12 +18,12 @@ Windows 10/11 x64 的托盘快捷启动轮盘：**按住触发键 → 轮盘出�
 
 ## 下载与安装
 
-从本仓库的 **Releases** 下载当前版本 v1.6.1：
+从本仓库的 **Releases** 下载当前版本 v1.6.2：
 
 | 文件 | 用途 |
 |---|---|
-| `QuickWheel-Setup-v1.6.1.exe` | 当前用户安装器（推荐） |
-| `QuickWheel-v1.6.1-win-x64.zip` | 免安装便携版 |
+| `QuickWheel-Setup-v1.6.2.exe` | 当前用户安装器（推荐） |
+| `QuickWheel-v1.6.2-win-x64.zip` | 免安装便携版 |
 | `SHA256SUMS.txt` | 上述文件的 SHA-256 校验值 |
 
 > **当前发布包没有数字签名。** 从网络下载后，Windows SmartScreen 或 UAC 可能提示“未知发布者”。请先用 `SHA256SUMS.txt` 核对文件，确认来自本仓库 Releases 后再运行；SmartScreen 提示中可点“更多信息 → 仍要运行”。项目不提供自签名证书，也不建议关闭系统安全防护。
@@ -36,7 +37,7 @@ Windows 10/11 x64 的托盘快捷启动轮盘：**按住触发键 → 轮盘出�
 
 ### 便携版
 
-解压 `QuickWheel-v1.6.1-win-x64.zip` 到纯英文路径（例如 `C:\Tools\QuickWheel`），保持文件夹完整并双击 `QuickWheel.exe`。完整路径包含中文时，程序会把运行文件复制到 `%LOCALAPPDATA%\Programs\QuickWheel\app\` 的 ASCII 副本并自动清理过旧的副本。
+解压 `QuickWheel-v1.6.2-win-x64.zip` 到纯英文路径（例如 `C:\Tools\QuickWheel`），保持文件夹完整并双击 `QuickWheel.exe`。完整路径包含中文时，程序会把运行文件复制到 `%LOCALAPPDATA%\Programs\QuickWheel\app\` 的 ASCII 副本并自动清理过旧的副本。
 
 ## 使用
 
@@ -74,7 +75,7 @@ Windows 10/11 x64 的托盘快捷启动轮盘：**按住触发键 → 轮盘出�
 ## 隐私与数据
 
 - **不联网、不收集数据、不写遥测、不自动更新。**
-- 毛玻璃需要抓取轮盘背后的桌面区域用于本机内存中的模糊合成；该图不落盘、不上传，隐藏轮盘时丢弃。如果系统禁止屏幕抓取，会退化为柔和的粉蓝玻璃渐变。
+- 毛玻璃需要抓取轮盘背后的桌面区域用于本机内存中的模糊合成；该图不落盘、不上传，隐藏轮盘时丢弃。如果系统禁止屏幕抓取，会退化为柔和的粉蓝玻璃渐变。v1.6.2 起，检测到前景是全屏游戏/全屏视频时会主动跳过抓屏与模糊，直接使用该渐变玻璃，避免游戏中的 GPU 读回和额外模糊开销。
 - 配置、日志：`%APPDATA%\QuickWheel\`
 - 日志约 768 KB 轮转，保留 `quickwheel.log.old` 一个历史文件。
 - 便携版或从含中文路径启动时，迁移副本在 `%LOCALAPPDATA%\Programs\QuickWheel\app\`；启动时保留当前和最近一份其他副本，清理更旧的指纹目录。
@@ -139,7 +140,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 `
 
 ### GitHub Actions
 
-`.github/workflows/build.yml` 在 push / pull request / 手动触发时使用 `windows-latest` + .NET 8 + Inno Setup 构建并测试，上传安装器、便携 zip 和 `SHA256SUMS.txt` 作为工件；推送 `v*` 标签（例如 `v1.6.1`）时会把这些资产附到对应 GitHub Release。没有签名密钥时不尝试签名。
+`.github/workflows/build.yml` 在 push / pull request / 手动触发时使用 `windows-latest` + .NET 8 + Inno Setup 构建并测试，上传安装器、便携 zip 和 `SHA256SUMS.txt` 作为工件；推送 `v*` 标签（例如 `v1.6.2`）时会把这些资产附到对应 GitHub Release。没有签名密钥时不尝试签名。
 
 ## 目录结构
 
@@ -156,7 +157,7 @@ docs/                       使用说明与界面截图
 
 ## 代码签名
 
-当前 v1.6.1 的安装器和 exe **未进行数字签名**。发布时会提供 `SHA256SUMS.txt`，请以校验值为准。项目计划在仓库公开并满足条件后申请 [SignPath Foundation](https://signpath.org/) 的免费开源代码签名；在真正拿到受信任签名之前，不会把发布包描述为已签名，也不会分发自签名证书。签名相关流程见 [SECURITY.md](SECURITY.md)。
+当前 v1.6.2 的安装器和 exe **未进行数字签名**。发布时会提供 `SHA256SUMS.txt`，请以校验值为准。项目计划在仓库公开并满足条件后申请 [SignPath Foundation](https://signpath.org/) 的免费开源代码签名；在真正拿到受信任签名之前，不会把发布包描述为已签名，也不会分发自签名证书。签名相关流程见 [SECURITY.md](SECURITY.md)。
 
 ## 许可
 

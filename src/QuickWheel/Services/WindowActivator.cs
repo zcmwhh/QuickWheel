@@ -73,35 +73,60 @@ internal sealed class WindowActivator
     {
         WindowCandidate? best = null;
         var bestScore = 0;
+        var enumWatch = Stopwatch.StartNew();
         try
         {
-            best = FindBestWindow(target, out bestScore);
+            // Enumeration, process-path queries and version-info reads can take tens of
+            // milliseconds (more under load). Keep them off the WPF UI thread so the global
+            // low-level input hooks never wait for window discovery.
+            var found = await Task.Run(() =>
+            {
+                WindowCandidate? candidate = null;
+                var score = 0;
+                try
+                {
+                    candidate = FindBestWindow(target, out score);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"匹配已运行窗口失败：{ex.Message}");
+                }
+                return (candidate, score);
+            }).ConfigureAwait(true);
+            best = found.candidate;
+            bestScore = found.score;
         }
         catch (Exception ex)
         {
             Log.Warn($"匹配已运行窗口失败：{ex.Message}");
         }
+        enumWatch.Stop();
 
         if (best is null)
             return null;
+        Log.Info($"窗口匹配：'{target.DisplayName}' → '{best.Title}'（score={bestScore}, pid={best.ProcessId}, " +
+                 $"iconic={best.IsMinimized}, source={target.Source}, enumMs={enumWatch.ElapsedMilliseconds}）");
 
         var iconicBefore = NativeMethods.IsIconic(best.Handle);
         var foregroundBefore = NativeMethods.GetForegroundWindow();
         var foregrounded = false;
+        var focusWatch = Stopwatch.StartNew();
         try
         {
-            foregrounded = ForceForegroundWindow(best.Handle);
+            foregrounded = await ForceForegroundWindowAsync(best.Handle).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
             Log.Warn($"尝试恢复「{target.DisplayName}」窗口失败：{ex.Message}");
         }
+        focusWatch.Stop();
         await Task.Delay(80).ConfigureAwait(true);
         var foregroundAfter = NativeMethods.GetForegroundWindow();
         var success = foregrounded && foregroundAfter == best.Handle;
         Log.Info($"窗口激活：'{target.DisplayName}' → '{best.Title}' success={success} source={target.Source} " +
                  $"iconicBefore={iconicBefore} foregroundBefore=0x{foregroundBefore.ToInt64():X} " +
-                 $"foregroundAfter=0x{foregroundAfter.ToInt64():X} target=0x{best.Handle.ToInt64():X}");
+                 $"foregroundAfter=0x{foregroundAfter.ToInt64():X} target=0x{best.Handle.ToInt64():X} " +
+                 $"focusWaitMs={focusWatch.ElapsedMilliseconds} uiAsync=true");
 
         if (success)
         {
@@ -186,9 +211,6 @@ internal sealed class WindowActivator
             }
         }
 
-        if (best is not null)
-            Log.Info($"窗口匹配：'{target.DisplayName}' → '{best.Title}'（score={bestScore}, pid={best.ProcessId}, " +
-                     $"iconic={best.IsMinimized}, source={target.Source}）");
         return best;
     }
 
@@ -391,7 +413,12 @@ internal sealed class WindowActivator
         }
     }
 
-    public static bool ForceForegroundWindow(IntPtr hwnd)
+    /// <summary>
+    /// Asynchronous version of the v1.6.1 activation algorithm. All waits yield to the UI
+    /// message pump (Task.Delay) instead of Thread.Sleep, so the low-level input hooks keep
+    /// being serviced during foreground transitions.
+    /// </summary>
+    public static async Task<bool> ForceForegroundWindowAsync(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd))
             return false;
@@ -399,30 +426,28 @@ internal sealed class WindowActivator
             return true;
 
         // Restoring a minimized window is asynchronous for many apps (WeChat/Qt is a known
-        // example): the old implementation checked GetForegroundWindow immediately after a
-        // blocking ShowWindow call, saw the previous foreground window, then launched a
-        // second instance. ShowWindowAsync + waiting for the transition fixes that and also
-        // lets Windows itself activate the restored window.
+        // example). ShowWindowAsync + asynchronous waiting lets Windows itself activate the
+        // restored window without blocking the UI thread or input hooks.
         var wasIconic = NativeMethods.IsIconic(hwnd);
         if (wasIconic)
         {
             NativeMethods.ShowWindowAsync(hwnd, NativeMethods.SW_RESTORE);
-            WaitFor(() => !NativeMethods.IsIconic(hwnd), 700);
+            await WaitForAsync(() => !NativeMethods.IsIconic(hwnd), 700).ConfigureAwait(true);
             if (NativeMethods.IsIconic(hwnd))
             {
                 NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
-                WaitFor(() => !NativeMethods.IsIconic(hwnd), 220);
+                await WaitForAsync(() => !NativeMethods.IsIconic(hwnd), 220).ConfigureAwait(true);
             }
             // Restoring the window often activates it, but the foreground transition can
             // arrive a few milliseconds after the iconic bit clears. Wait for it explicitly.
-            if (WaitFor(() => NativeMethods.GetForegroundWindow() == hwnd, 220))
+            if (await WaitForAsync(() => NativeMethods.GetForegroundWindow() == hwnd, 220).ConfigureAwait(true))
                 return true;
         }
 
         if (!NativeMethods.IsWindowVisible(hwnd))
         {
             NativeMethods.ShowWindowAsync(hwnd, NativeMethods.SW_SHOW);
-            WaitFor(() => NativeMethods.IsWindowVisible(hwnd), 260);
+            await WaitForAsync(() => NativeMethods.IsWindowVisible(hwnd), 260).ConfigureAwait(true);
         }
 
         if (NativeMethods.GetForegroundWindow() == hwnd)
@@ -430,7 +455,7 @@ internal sealed class WindowActivator
 
         // First try the normal path. A non-minimized window usually succeeds here.
         NativeMethods.SetForegroundWindow(hwnd);
-        if (WaitFor(() => NativeMethods.GetForegroundWindow() == hwnd, 160))
+        if (await WaitForAsync(() => NativeMethods.GetForegroundWindow() == hwnd, 160).ConfigureAwait(true))
             return true;
 
         var currentThread = NativeMethods.GetCurrentThreadId();
@@ -458,15 +483,15 @@ internal sealed class WindowActivator
             NativeMethods.SetFocus(hwnd);
             NativeMethods.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
                 NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_SHOWWINDOW);
-            if (WaitFor(() => NativeMethods.GetForegroundWindow() == hwnd, 240))
+            if (await WaitForAsync(() => NativeMethods.GetForegroundWindow() == hwnd, 240).ConfigureAwait(true))
                 return true;
 
             NativeMethods.SwitchToThisWindow(hwnd, true);
-            if (WaitFor(() => NativeMethods.GetForegroundWindow() == hwnd, 190))
+            if (await WaitForAsync(() => NativeMethods.GetForegroundWindow() == hwnd, 190).ConfigureAwait(true))
                 return true;
 
             NativeMethods.SetForegroundWindow(hwnd);
-            return WaitFor(() => NativeMethods.GetForegroundWindow() == hwnd, 160);
+            return await WaitForAsync(() => NativeMethods.GetForegroundWindow() == hwnd, 160).ConfigureAwait(true);
         }
         finally
         {
@@ -477,7 +502,7 @@ internal sealed class WindowActivator
         }
     }
 
-    private static bool WaitFor(Func<bool> condition, int timeoutMs)
+    private static async Task<bool> WaitForAsync(Func<bool> condition, int timeoutMs)
     {
         var stopwatch = Stopwatch.StartNew();
         while (true)
@@ -486,7 +511,7 @@ internal sealed class WindowActivator
                 return true;
             if (stopwatch.ElapsedMilliseconds >= timeoutMs)
                 return false;
-            Thread.Sleep(20);
+            await Task.Delay(20).ConfigureAwait(true);
         }
     }
 }

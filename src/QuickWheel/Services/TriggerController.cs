@@ -224,9 +224,27 @@ internal sealed class TriggerController : IDisposable
         _currentPages = WheelPageFactory.Build(_currentApps, _config.ShortcutWheelItems);
         _currentPageIndex = 0;
         var page = _currentPages[0];
+        WheelBackdropCapture backdrop;
         try
         {
-            _wheelWindow.ShowWheel(page, 0, _currentPages.Count, _wheelCenterPx, _dpiScale, _config.WheelRadiusDip, _config.DeadZoneDip, _config.WheelMode);
+            // Prepare the backdrop off the UI thread before the overlay is shown. Capture is
+            // skipped (fallback gradient) when a game/video is foreground full-screen.
+            backdrop = await _wheelWindow.PrepareBackdropAsync(_wheelCenterPx, _dpiScale, _config.WheelRadiusDip);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("准备轮盘背景失败", ex);
+            backdrop = new WheelBackdropCapture(null,
+                _config.WheelRadiusDip + BackdropBlur.CaptureMarginDip, false, 0, ex.Message);
+        }
+        if (_disposed || _state != ControllerState.Showing || generation != Volatile.Read(ref _generation) || showSequence != _showSequence)
+        {
+            Log.Info($"EVENT WHEEL_ABORT gen={generation} reason=released-or-cancelled-during-backdrop");
+            return;
+        }
+        try
+        {
+            _wheelWindow.ShowWheel(page, 0, _currentPages.Count, _wheelCenterPx, _dpiScale, _config.WheelRadiusDip, _config.DeadZoneDip, _config.WheelMode, backdrop);
             if (IsScreenCenterMode)
             {
                 BeginPointerCapture();

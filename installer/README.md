@@ -18,7 +18,7 @@ To rebuild only the installer from an existing `artifacts/publish` directory:
 
 ```powershell
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
-  /DAppVersion=1.6.1 `
+ /DAppVersion=1.6.2 `
   /DSourceDir="$PWD\artifacts\publish" `
   /DOutputDir="$PWD\dist" `
   installer\QuickWheel.iss
@@ -44,7 +44,7 @@ To rebuild only the installer from an existing `artifacts/publish` directory:
 Run the installer from a path outside any low-integrity workspace copy (e.g. release download or `%TEMP%`) so Windows does not inherit a Low integrity label:
 
 ```powershell
-& .\QuickWheel-Setup-v1.6.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+& .\QuickWheel-Setup-v1.6.2.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
 # later
 & "$env:LOCALAPPDATA\Programs\QuickWheel\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```

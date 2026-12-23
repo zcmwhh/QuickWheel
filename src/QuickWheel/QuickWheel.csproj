@@ -11,8 +11,8 @@
     <AssemblyName>QuickWheel</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\QuickWheel.ico</ApplicationIcon>
-    <Version>1.6.1</Version>
-    <FileVersion>1.6.1.0</FileVersion>
+    <Version>1.6.2</Version>
+    <FileVersion>1.6.2.0</FileVersion>
     <Product>快捷轮盘</Product>
     <AssemblyTitle>快捷轮盘</AssemblyTitle>
     <Description>按住快捷键呼出 iOS 风格白色毛玻璃轮盘并用限幅虚拟摇杆选向，松开即启动；左键循环切换任务栏应用与可自定义的系统快捷方式圆盘。</Description>

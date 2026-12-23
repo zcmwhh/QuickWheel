@@ -681,6 +681,22 @@ Test("log_rotation_threshold_and_relocation_cleanup_policy", () =>
         "keepNewestOthers=0 selects all eligible non-current copies");
 });
 
+Test("fullscreen_heuristic_distinguishes_full_monitor_from_work_area", () =>
+{
+    Assert(FullscreenHeuristics.CoversMonitor(0, 0, 2560, 1440, 0, 0, 2560, 1440),
+        "a window covering the whole monitor is treated as fullscreen");
+    Assert(!FullscreenHeuristics.CoversMonitor(0, 0, 2560, 1392, 0, 0, 2560, 1440),
+        "a normal maximized window leaving the taskbar strip is not fullscreen");
+    Assert(FullscreenHeuristics.CoversMonitor(-1, -1, 2561, 1441, 0, 0, 2560, 1440),
+        "window borders extending past the monitor still count");
+    Assert(FullscreenHeuristics.CoversMonitor(2, 2, 2558, 1438, 0, 0, 2560, 1440),
+        "two-pixel tolerance bridges DPI/border rounding");
+    Assert(!FullscreenHeuristics.CoversMonitor(50, 50, 2500, 1400, 0, 0, 2560, 1440),
+        "a large windowed app is not fullscreen");
+    Assert(!FullscreenHeuristics.CoversMonitor(0, 0, 0, 1440, 0, 0, 2560, 1440),
+        "empty window rect is rejected");
+});
+
 Test("selection_motion_spring_scale_lift_glow_and_ripple", () =>
 {
     AssertClose(WheelMotion.IconScale(0), 1.0, 1e-12, "icon scale starts at base size");

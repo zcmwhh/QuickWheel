@@ -41,6 +41,7 @@ internal static class UiaPathRelocator
                         (string.Equals(args[0], "--dump-taskbar", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(args[0], "--self-test", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(args[0], "--activate-existing", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(args[0], "--foreground-state", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(args[0], "--render-preview", StringComparison.OrdinalIgnoreCase));
 
         foreach (var candidateRoot in CandidateRoots())

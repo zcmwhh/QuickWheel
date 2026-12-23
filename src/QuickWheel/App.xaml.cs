@@ -71,6 +71,15 @@ public partial class App : Application
                 return;
             }
 
+            if (e.Args.Length > 0 && string.Equals(e.Args[0], "--foreground-state", StringComparison.OrdinalIgnoreCase))
+            {
+                var foreground = NativeMethods.GetForegroundWindow();
+                var fullscreen = ForegroundFullscreen.IsForegroundLikelyFullscreen();
+                Log.Info($"EVENT FOREGROUND_STATE fullscreen={fullscreen} hwnd=0x{foreground.ToInt64():X}");
+                Shutdown(fullscreen ? 0 : 1);
+                return;
+            }
+
             if (int.TryParse(FindArgumentValue(e.Args, "--elevated-replace"), out var replaceParentPid) && replaceParentPid > 0)
             {
                 Log.Info($"EVENT ELEVATION_REPLACE_WAITING oldPid={replaceParentPid}");
@@ -175,7 +184,7 @@ public partial class App : Application
             Log.Warn(loadResult.Warning);
         var elevated = ElevationService.IsElevated();
         var elevatedStart = args.Any(a => string.Equals(a, "--elevated-replace", StringComparison.OrdinalIgnoreCase));
-        Log.Info($"EVENT APP_START version=1.6.1 dataDir={AppPaths.DataDirectory} configCreated={loadResult.CreatedDefault} wheelMode={_config.WheelMode} shortcuts={_config.ShortcutWheelItems.Count} autoStart={_config.AutoStart} startupMode={_config.ResolvedStartupMode} elevated={elevated} framework={System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}");
+        Log.Info($"EVENT APP_START version=1.6.2 dataDir={AppPaths.DataDirectory} configCreated={loadResult.CreatedDefault} wheelMode={_config.WheelMode} shortcuts={_config.ShortcutWheelItems.Count} autoStart={_config.AutoStart} startupMode={_config.ResolvedStartupMode} elevated={elevated} framework={System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}");
 
         _resolver = new AppResolver(ShortcutIndex.Build());
         _taskbarService = new TaskbarService(_resolver);

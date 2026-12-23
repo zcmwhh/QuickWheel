@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -9,6 +11,13 @@ using QuickWheel.Native;
 using QuickWheel.Services;
 
 namespace QuickWheel.UI;
+
+internal sealed record WheelBackdropCapture(
+    ImageSource? Image,
+    double ExtentDip,
+    bool SkippedForFullscreen,
+    long CaptureMs,
+    string? Error);
 
 /// <summary>
 /// The transparent, never-activated overlay that hosts the radial control. Both modes use a
@@ -47,6 +56,48 @@ public partial class WheelWindow : Window
         NativeMethods.SetWindowLongPtrW(handle, NativeMethods.GWL_EXSTYLE, new IntPtr(style));
     }
 
+    internal async Task<WheelBackdropCapture> PrepareBackdropAsync(
+        NativeMethods.NativePoint wheelCenterPx,
+        double dpiScale,
+        double radiusDip)
+    {
+        var extentDip = radiusDip + BackdropBlur.CaptureMarginDip;
+        if (ForegroundFullscreen.IsForegroundLikelyFullscreen())
+        {
+            // Capturing the screen while a game is in accelerated fullscreen can force a GPU
+            // readback and stall both the game and our UI thread. Use the already-supported
+            // pastel glass fallback instead; normal windows keep the real frosted backdrop.
+            Log.Info($"EVENT BACKDROP_SKIPPED reason=foreground-fullscreen extentDip={extentDip:0}");
+            return new WheelBackdropCapture(null, extentDip, true, 0, null);
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        string? error = null;
+        ImageSource? backdrop = null;
+        try
+        {
+            // GDI screen capture + box blur are CPU/GPU-readback heavy. Run them on a worker
+            // so the WPF UI thread (and the low-level input hooks it services) stay responsive.
+            backdrop = await Task.Run(() =>
+            {
+                var captured = BackdropBlur.TryCapture(wheelCenterPx.X, wheelCenterPx.Y, extentDip, dpiScale,
+                    out var captureError);
+                error = captureError;
+                return captured;
+            }).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        stopwatch.Stop();
+        if (backdrop is null)
+            Log.Warn($"WARN BACKDROP_CAPTURE_UNAVAILABLE extentDip={extentDip:0} captureMs={stopwatch.ElapsedMilliseconds} reason={error ?? "unknown"}");
+        else
+            Log.Info($"EVENT BACKDROP_BLURRED extentDip={extentDip:0} captureMs={stopwatch.ElapsedMilliseconds} async=true");
+        return new WheelBackdropCapture(backdrop, extentDip, false, stopwatch.ElapsedMilliseconds, error);
+    }
+
     internal void ShowWheel(
         WheelPage page,
         int pageIndex,
@@ -55,19 +106,13 @@ public partial class WheelWindow : Window
         double dpiScale,
         double radiusDip,
         double deadZoneDip,
-        string wheelMode)
+        string wheelMode,
+        WheelBackdropCapture backdrop)
     {
         EndCursorCapture();
         var screenCenterMode = string.Equals(wheelMode, WheelModes.ScreenCenter, StringComparison.OrdinalIgnoreCase);
-        // Capture the desktop behind the wheel before this overlay is shown. Its blurred copy
-        // becomes the translucent glass backdrop; a pastel glass fallback is used if capture fails.
-        var backdropExtentDip = radiusDip + BackdropBlur.CaptureMarginDip;
-        var backdrop = BackdropBlur.TryCapture(wheelCenterPx.X, wheelCenterPx.Y, backdropExtentDip, dpiScale, out var backdropError);
-        if (backdrop is null)
-            Log.Warn($"WARN BACKDROP_CAPTURE_UNAVAILABLE extentDip={backdropExtentDip:0} reason={backdropError ?? "unknown"}");
-        else
-            Log.Info($"EVENT BACKDROP_BLURRED extentDip={backdropExtentDip:0}");
-        Wheel.SetBackdrop(backdrop, backdropExtentDip);
+        // The capture was already prepared asynchronously before this overlay is shown.
+        Wheel.SetBackdrop(backdrop.Image, backdrop.ExtentDip);
         Wheel.SetAnimationPreviewProgress(null);
         Wheel.Radius = radiusDip;
         Wheel.DeadZone = deadZoneDip;
@@ -133,12 +178,15 @@ public partial class WheelWindow : Window
         // Reset the base value, then animate the rendered copy from nearly invisible to full.
         Wheel.BeginAnimation(WheelControl.OpenProgressProperty, null);
         Wheel.OpenProgress = 1.0;
-        var animation = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(135))
+        if (!backdrop.SkippedForFullscreen)
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            FillBehavior = FillBehavior.Stop,
-        };
-        Wheel.BeginAnimation(WheelControl.OpenProgressProperty, animation);
+            var animation = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(135))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop,
+            };
+            Wheel.BeginAnimation(WheelControl.OpenProgressProperty, animation);
+        }
     }
 
     /// <summary>
